@@ -1,0 +1,129 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all access unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTutorial(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 120 &&
+             data.sourceType in ['CURATED', 'CUSTOM_AI'] &&
+             data.difficulty in ['BEGINNER', 'EASY', 'INTERMEDIATE'] &&
+             data.bpm is int && data.bpm >= 30 && data.bpm <= 240 &&
+             data.keySignature is string && data.keySignature.size() >= 1 && data.keySignature.size() <= 32 &&
+             data.timeSignature is string && data.timeSignature.size() >= 1 && data.timeSignature.size() <= 16 &&
+             data.arrangementSummary is string && data.arrangementSummary.size() <= 500 &&
+             data.artworkUrl is string && data.artworkUrl.size() <= 500 &&
+             data.bestAccuracy is int && data.bestAccuracy >= 0 && data.bestAccuracy <= 100 &&
+             data.practiceCount is int && data.practiceCount >= 0 && data.practiceCount <= 100000 &&
+             data.sections is list && data.sections.size() >= 1 && data.sections.size() <= 20 &&
+             data.sections[0] is map;
+    }
+
+    function isValidSession(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.tutorialId is string && data.tutorialId.size() >= 1 && data.tutorialId.size() <= 128 &&
+             data.songTitle is string && data.songTitle.size() >= 1 && data.songTitle.size() <= 120 &&
+             data.practiceMode in ['WAIT_FOR_NOTE', 'TEMPO_FLOW'] &&
+             data.accuracyPercent is int && data.accuracyPercent >= 0 && data.accuracyPercent <= 100 &&
+             data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 10000 &&
+             data.notesHit is int && data.notesHit >= 0 && data.notesHit <= 10000 &&
+             data.notesTotal is int && data.notesTotal >= 1 && data.notesTotal <= 10000 &&
+             data.missedNotesSummary is string && data.missedNotesSummary.size() <= 500 &&
+             data.aiCoachTips is list && data.aiCoachTips.size() <= 10 &&
+             (data.aiCoachTips.size() == 0 || data.aiCoachTips[0] is string);
+    }
+
+    match /users/{userId}/tutorials/{tutorialId} {
+      allow get: if isOwner(userId) && isValidId(tutorialId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(tutorialId) &&
+                       isValidTutorial(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'artist', 'sourceType', 'difficulty', 'bpm',
+                         'keySignature', 'timeSignature', 'arrangementSummary', 'artworkUrl',
+                         'bestAccuracy', 'practiceCount', 'sections', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'artist', 'sourceType', 'difficulty', 'bpm',
+                         'keySignature', 'timeSignature', 'arrangementSummary', 'artworkUrl',
+                         'bestAccuracy', 'practiceCount', 'sections', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isOwner(userId) &&
+                       isValidId(tutorialId) &&
+                       isValidTutorial(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'bestAccuracy', 'practiceCount', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(tutorialId);
+    }
+
+    match /users/{userId}/sessions/{sessionId} {
+      allow get: if isOwner(userId) && isValidId(sessionId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(sessionId) &&
+                       isValidSession(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'tutorialId', 'songTitle', 'practiceMode',
+                         'accuracyPercent', 'bestStreak', 'notesHit', 'notesTotal',
+                         'missedNotesSummary', 'aiCoachTips', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'tutorialId', 'songTitle', 'practiceMode',
+                         'accuracyPercent', 'bestStreak', 'notesHit', 'notesTotal',
+                         'missedNotesSummary', 'aiCoachTips', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isOwner(userId) &&
+                       isValidId(sessionId) &&
+                       isValidSession(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'aiCoachTips', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(sessionId);
+    }
+  }
+}

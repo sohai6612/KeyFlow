@@ -1,0 +1,6 @@
+{
+  "name": "IvoryCue",
+  "description": "Adaptive piano learning studio with live microphone pitch listening, falling notes with labeled sheet music, and automatic AI song tutorials.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
